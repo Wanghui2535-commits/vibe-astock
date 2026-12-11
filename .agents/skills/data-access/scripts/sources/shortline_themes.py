@@ -378,11 +378,13 @@ def render_themes(r: dict) -> str:
 def build_firstboard(date: Optional[str] = None) -> dict:
     """某个交易日的首板(东财连板数 = 1)名单 + 涨停原因,按首封时间排。原因取不到时其余字段照出。"""
     d = S.review_day(date)
-    zt = S.zt_pool(d)
+    # 只看主板:创业板 / 科创板 / 北交所不进首板名单
+    raw = S.zt_pool(d)
     out: dict = {"date": d, "settled": S.is_settled(d)}
-    if zt is None:
+    if raw is None:
         out.update(available=False, reason=f"{d} 涨停池没取到(或当天涨停池为空)")
         return out
+    zt = S.mainboard_only(raw)
     reasons, note = limit_reasons(d)
     stocks = []
     for r in zt:   # 池子按首封时间升序取回,早封在前
@@ -405,7 +407,7 @@ def build_firstboard(date: Optional[str] = None) -> dict:
 def render_firstboard(r: dict) -> str:
     if not r.get("available"):
         return f"[首板 {r.get('date')}：不可用（{r.get('reason', '未知')}）]"
-    head = (f"[首板 {r['date']}｜涨停 {r['total_limit_up']} 只，其中首板 {r['first_count']} 只"
+    head = (f"[首板 {r['date']}｜仅主板｜涨停 {r['total_limit_up']} 只，其中首板 {r['first_count']} 只"
             + (f"（含反包 {r['rebound_count']} 只）" if r["rebound_count"] else "")
             + (f"；涨停原因覆盖 {r['reason_covered']}/{r['first_count']}" if r["reason_available"] else "；涨停原因没取到")
             + "]")

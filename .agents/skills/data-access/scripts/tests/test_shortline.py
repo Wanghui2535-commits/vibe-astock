@@ -52,6 +52,16 @@ class TestLimitRules:
         # 创业板 / 科创板 ST 也是 20%
         assert S.board_of("300001", "*ST甲") == "20cm(ST)" and S.limit_pct("300001", "*ST甲") == 20.0
 
+    def test_is_mainboard_only_00_and_60(self):
+        """只看主板是代码前缀 00/60,不是 board_of() 的返回值(它对主板说 10cm/主板ST)。"""
+        for c in ("000001", "002407", "600000", "603901"):
+            assert S.is_mainboard(c), c
+        for c in ("300750", "301000", "688981", "689009", "430047", "830799", "920627"):
+            assert not S.is_mainboard(c), c
+        assert S.mainboard_only(None) == []
+        rows = [{"code": "600001"}, {"code": "300750"}, {"code": "000001"}, {"code": "920001"}]
+        assert [r["code"] for r in S.mainboard_only(rows)] == ["600001", "000001"]
+
     def test_main_board_st_switches_to_10pct_on_2026_07_06(self):
         """2026 修订的交易规则 7 月 6 日起施行:主板 ST 涨跌幅 5% → 10%。VA 原版一律 5%。"""
         assert S.limit_pct("600001", "ST甲", "2026-07-03") == 5.0
@@ -573,22 +583,61 @@ class TestDaily:
         assert r["status"] == "failed" and not r["evidence"] and len(r["missing"]) == 3
 
 
+class TestMainboardOnly:
+    """连板天梯 / 首板 / 情绪四项 / 每日读数 / 昨日涨停股表现只算主板(00/60 开头)。
+    盘面事实(分制度生态)不在此列,照旧全市场。"""
+
+    def test_promotion_rates_ignore_non_mainboard(self, monkeypatch):
+        prev = [_zt("600001", 1), _zt("600002", 1), _zt("300750", 1), _zt("600003", 2), _zt("688981", 5)]
+        today = [_zt("600001", 2), _zt("300750", 2), _zt("600009", 1)]
+        monkeypatch.setattr(S, "zt_pool", lambda d: prev if d == "2026-10-08" else today)
+        r = E.promotion_rates("2026-10-09", "2026-10-08")
+        assert r["tiers"]["1进2"] == {"base": 2, "promoted": 1, "rate": 0.5}
+        assert r["tiers"]["2进3"] == {"base": 1, "promoted": 0, "rate": 0.0}
+        assert r["tiers"]["3板以上晋级"] == {"base": 0, "promoted": 0, "rate": None}
+        assert r["overall"] == {"base": 3, "promoted": 1, "rate": 0.333}
+        assert r["limit_up_count"] == 2 and r["prev_limit_up_count"] == 3
+
+    def test_money_effect_and_daily_only_count_mainboard(self, monkeypatch):
+        rows = _settled_rows() + [{"code": "300750", "name": "丁", "board": "20cm", "ret": 19.9, "prev_boards": 1, "sector": ""}]
+        monkeypatch.setattr(S, "settled_pool", lambda d: rows)
+        monkeypatch.setattr(S, "zt_pool", lambda d: [_zt("000003", 4), _zt("300750", 2)])
+        monkeypatch.setattr(S, "pool", lambda kind, day: {"zt": [_zt("000003", 4), _zt("300750", 2)], "zb": [_zb("300001")]}[kind])
+        monkeypatch.setattr(S, "prev_trade_date", lambda d: "2026-10-08")
+        r = E.money_effect("2026-10-09", "2026-10-08")
+        assert r["sample"] == 3 and r["median"] == 3.2, "创业板的 19.9% 不能拉高中位"
+        d = E.daily_readings("2026-10-09")
+        assert (d["limit_up"], d["highest_board"], d["broken_rate"]) == (1, 4, 0.0), "炸板池里只有创业板那只"
+        assert (d["money_effect"], d["deep_loss"], d["sample"]) == (3.2, 1, 3)
+
+    def test_settled_rows_drop_non_mainboard(self, daily, monkeypatch):
+        rows = _settled_rows() + [
+            {"code": "300750", "name": "丁", "board": "20cm", "ret": 19.9, "prev_boards": 1, "sector": ""},
+            {"code": "688981", "name": "戊", "board": "20cm", "ret": 20.0, "prev_boards": 2, "sector": ""},
+            {"code": "920001", "name": "己", "board": "北交所", "ret": 29.0, "prev_boards": 1, "sector": ""},
+        ]
+        monkeypatch.setattr(S, "settled_pool", lambda d: rows)
+        r = E.build_settled("2026-10-09")
+        assert r["available"] and r["sample"] == 3
+        assert [x["code"] for x in r["rows"]] == ["000001", "000002", "000003"]
+
+
 class TestSettled:
     """昨日涨停股当日表现明细(涨停样本统计的原料)。"""
 
     def _rows(self):
-        return _settled_rows() + [
-            # 价格缺失:按制度推定(20cm 涨 19.9% 算涨停);涨跌幅也缺的行 settled_pool 已经丢掉
-            {"code": "300750", "name": "丁", "board": "20cm", "ret": 19.9, "prev_boards": 1, "seal_time": "143500", "sector": ""},
-        ]
+        rows = [dict(r) for r in _settled_rows()]
+        rows[1]["sector"] = ""          # 乙:行业空就不写
+        rows[2]["seal_time"] = "143500"   # 丙:封板时间照原样带出来
+        return rows
 
     def test_rows_and_limit_up_by_own_rule(self, daily, monkeypatch):
         monkeypatch.setattr(S, "settled_pool", lambda d: self._rows())
         r = E.build_settled("2026-10-09")
-        assert r["available"] and r["sample"] == 4 and (r["date"], r["prev_date"], r["settled"]) == ("2026-10-09", "2026-10-08", True)
+        assert r["available"] and r["sample"] == 3 and (r["date"], r["prev_date"], r["settled"]) == ("2026-10-09", "2026-10-08", True)
         by = {x["code"]: x for x in r["rows"]}
-        assert [by[c]["limit_up"] for c in ("000001", "000002", "000003", "300750")] == [False, False, True, True]
-        assert by["000001"]["seal_time"] == "" and by["300750"]["seal_time"] == "143500"
+        assert [by[c]["limit_up"] for c in ("000001", "000002", "000003")] == [False, False, True]
+        assert by["000001"]["seal_time"] == "" and by["000003"]["seal_time"] == "143500"
         assert by["000002"]["prev_boards"] == 2 and by["000001"]["sector"] == "甲行业"
 
     def test_limit_up_uses_that_days_rule(self, daily, monkeypatch):
@@ -611,14 +660,14 @@ class TestSettled:
         m = M.shortline_settled_map(E.build_settled("2026-10-09"), _mctx("cn_shortline_settled"))
         assert m.get("status") is None and not m["missing"]
         got = {(e["field"], e.get("record_key")): e["value"] for e in m["evidence"]}
-        assert got[("settled_sample", None)] == 4
+        assert got[("settled_sample", None)] == 3
         assert got[("settled_ret", "000002")] == -6.5 and got[("settled_prev_boards", "000003")] == 3
         assert got[("settled_limit_up", "000003")] == "是" and got[("settled_limit_up", "000001")] == "否"
-        assert got[("settled_seal_time", "300750")] == "143500" and ("settled_seal_time", "000001") not in got
-        assert ("settled_sector", "300750") not in got, "行业空就不写"
-        assert m["extra"]["settled"] is True and m["extra"]["result"]["sample"] == 4
+        assert got[("settled_seal_time", "000003")] == "143500" and ("settled_seal_time", "000001") not in got
+        assert got[("settled_sector", "000003")] == "丙行业" and ("settled_sector", "000002") not in got, "行业空就不写"
+        assert m["extra"]["settled"] is True and m["extra"]["result"]["sample"] == 3
         t = m["extra"]["text"]
-        assert "首板 2 只" in t and "连板 2 只" in t and "最后封板时间" in t
+        assert "首板 1 只" in t and "连板 2 只" in t and "最后封板时间" in t
 
     def test_unsettled_is_partial_and_missing_is_failed(self, daily, monkeypatch):
         monkeypatch.setattr(S, "is_settled", lambda d: False)

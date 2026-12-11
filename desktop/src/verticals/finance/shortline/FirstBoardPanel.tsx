@@ -33,6 +33,7 @@ export function FirstBoardPanel({ fb }: { fb: FirstBoardResult }) {
         <Flame className="h-4 w-4 text-primary" />
         <h3 className="text-sm font-semibold">首板名单</h3>
         <Caliber text={
+          "只看主板(00/60 开头),创业板 / 科创板 / 北交所不在内。\n" +
           "「炸板」为数据源记录的当日开板次数;0 表示未记录开板,不证明买盘强弱或持续性。\n" +
           "没收盘时名单是取数时点仍涨停的股票,还会变;收盘后才是最终涨停名单。\n" +
           "名单按首次封板时间从早到晚排。\n" +
@@ -40,7 +41,7 @@ export function FirstBoardPanel({ fb }: { fb: FirstBoardResult }) {
           "「行业」经常只有四个字 —— 是上游把名字截到四字,不是这里显示不全;怕猜错所以不替它补全称。"
         } />
         <span className="text-xs text-muted-foreground">
-          涨停 {fb.total_limit_up ?? "—"} 家 · 首板 {fb.first_count ?? "—"} 家{(fb.rebound_count ?? 0) > 0 && `(其中反包 ${fb.rebound_count})`} · 客观公开榜单,非推荐 / 非预测
+          涨停 {fb.total_limit_up ?? "—"} 家 · 首板 {fb.first_count ?? "—"} 家{(fb.rebound_count ?? 0) > 0 && `(其中反包 ${fb.rebound_count})`} · 仅主板 · 客观公开榜单,非推荐 / 非预测
         </span>
       </div>
       {fb.reason_note && (

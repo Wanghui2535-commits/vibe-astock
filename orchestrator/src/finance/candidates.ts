@@ -4,7 +4,8 @@
  * 🔴 只排除、不排名:每只、每个条件都给出 满足 / 不满足 / 缺数据 和实际的值;结果按代码排,
  *    不按任何指标排序,不打分,不说该买哪只。「全部满足」只表示过了用户自己设的条件。
  * 🔴 缺数据既不算满足也不算不满足,单独成一组。腾讯行情把空值写成 0(源函数 `_f`),
- *    所以市盈率、市净率、总市值的 0 记为缺数据(这三项不可能真的是 0);市盈率为负是亏损,是真实的值。
+ *    所以市盈率、市净率、总市值、收盘价的 0 记为缺数据(这四项不可能真的是 0);市盈率为负是亏损,是真实的值。
+ *    收盘价是腾讯批量行情的 price 字段:盘中是现价,收盘后即收盘价,界面按这个口径写,不写成「最新价」。
  * 🔴 范围和指标各写明来源与时间;取不到的写进 gaps,不当成「不满足」。
  *
  * 来源(都是已接好的端点,不新增数据源):
@@ -36,6 +37,7 @@ export const UNIVERSES: { id: string; label: string }[] = [...LEDGER_UNIVERSES, 
 
 /** 可设区间的指标。`div` 把腾讯给的单位换成界面上的单位(成交额:万元 → 亿元)。用除法:乘 1e-4 会让 70000 万元变成 7.000000000000001 亿,卡在上限 7 外面 */
 export const METRICS = {
+  price: { label: "收盘价", unit: "元", field: "price", zeroIsMissing: true, div: 1 },
   pe_ttm: { label: "市盈率(TTM)", unit: "倍", field: "pe_ttm", zeroIsMissing: true, div: 1 },
   pb: { label: "市净率", unit: "倍", field: "pb", zeroIsMissing: true, div: 1 },
   market_cap: { label: "总市值", unit: "亿元", field: "market_cap", zeroIsMissing: true, div: 1 },

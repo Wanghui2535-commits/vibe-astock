@@ -14,12 +14,13 @@ const form = (patch: Partial<CandidateForm> = {}, ranges: Partial<CandidateForm[
 
 test("查询串:空的不带,两头可只填一头,前后空格去掉", () => {
   assert.equal(candidateQuery(form({ universe: "hs300" }, { pe_ttm: { min: " 0 ", max: "15" }, pb: { min: "", max: "1.5" } })),
-    "universe=hs300&pe_ttm_min=0&pe_ttm_max=15&pb_max=1.5");
-  assert.equal(candidateQuery(form({ excludeSt: true, excludeHalted: true }), true), "universe=watch&exclude_st=1&exclude_halted=1&refresh=1");
+    "universe=hs300&price_max=12&pe_ttm_min=0&pe_ttm_max=15&pb_max=1.5");
+  assert.equal(candidateQuery(form({ excludeSt: true, excludeHalted: true }), true), "universe=watch&price_max=12&exclude_st=1&exclude_halted=1&refresh=1");
 });
 
 test("提交前核对:至少一个条件、数字合法、下限不大于上限", () => {
-  assert.equal(formError(form()), "至少设一个条件");
+  assert.equal(formError(form()), "");   // 默认就有收盘价 ≤ 12 元这一条
+  assert.equal(formError(form({}, { price: { min: "", max: "" } })), "至少设一个条件");   // 把默认的收盘价清掉就恢复报错
   assert.equal(formError(form({ excludeSt: true })), "");
   assert.equal(formError(form({}, { amount: { min: "1", max: "" } })), "");
   assert.equal(formError(form({}, { pb: { min: "2", max: "2" } })), "");

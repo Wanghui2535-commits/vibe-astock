@@ -34,6 +34,7 @@ export type UniverseId = (typeof UNIVERSES)[number]["id"];
 
 /** 和后端 METRICS 同序同名同单位(后端测试逐项核对) */
 export const METRICS = [
+  { id: "price", label: "收盘价", unit: "元", hint: "盘中是现价,收盘后即收盘价" },
   { id: "pe_ttm", label: "市盈率(TTM)", unit: "倍", hint: "亏损的市盈率是负数" },
   { id: "pb", label: "市净率", unit: "倍", hint: "" },
   { id: "market_cap", label: "总市值", unit: "亿元", hint: "" },
@@ -52,7 +53,11 @@ export interface CandidateForm {
 const emptyRanges = (): CandidateForm["ranges"] =>
   Object.fromEntries(METRICS.map((m) => [m.id, { min: "", max: "" }])) as CandidateForm["ranges"];
 
-export const defaultForm = (): CandidateForm => ({ universe: "watch", ranges: emptyRanges(), excludeSt: true, excludeHalted: false });
+export const defaultForm = (): CandidateForm => {
+  const ranges = emptyRanges();
+  ranges.price = { min: "", max: "12" };   // 默认只看收盘价 ≤ 12 元的低价股;界面里可以改掉或清掉
+  return { universe: "watch", ranges, excludeSt: true, excludeHalted: false };
+};
 
 /** 本机记住的条件:读不出、字段不对都退回默认,不让坏数据把页面弄崩 */
 export function parseStoredForm(raw: string | null): CandidateForm {

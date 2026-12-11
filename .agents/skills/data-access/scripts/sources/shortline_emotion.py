@@ -41,9 +41,11 @@ def promotion_rates(date: str, prev: Optional[str] = None) -> dict:
     prev = prev or S.prev_trade_date(date)
     if not prev:
         return {"available": False, "reason": "取不到前一交易日"}
-    prev_zt, today_zt = S.zt_pool(prev), S.zt_pool(date)
-    if prev_zt is None or today_zt is None:
+    # 只看主板:创业板 / 科创板 / 北交所的涨停不进晋级统计
+    prev_raw, today_raw = S.zt_pool(prev), S.zt_pool(date)
+    if prev_raw is None or today_raw is None:
         return {"available": False, "reason": f"涨停池取数失败（{prev} 或 {date}）"}
+    prev_zt, today_zt = S.mainboard_only(prev_raw), S.mainboard_only(today_raw)
 
     today_codes = _codes(today_zt) or set()
     buckets: dict[str, list[bool]] = {"1进2": [], "2进3": [], "3板以上晋级": []}
@@ -68,7 +70,7 @@ def _stats_from_settled(rows: list[dict], today_codes: Optional[set[str]], date:
         return {}
     again = [r for r in rows if r.get("ret") is not None and (r["code"] in today_codes if today_codes is not None else S.is_limit_up_row(r, date))]
     return {
-        "available": True, **S.settled_cov(date, len(vals)),
+        "available": True, **S.settled_cov(date, len(vals), lambda r: S.is_mainboard(r.get("code", ""))),
         "avg": round(mean(vals), 2), "median": round(median(vals), 2),
         "positive_rate": round(sum(1 for v in vals if v > 0) / len(vals), 3),
         # 优先和晋级率共用东财池成员;今天的池取不到时才按「收在涨停价」推定
@@ -80,9 +82,11 @@ def _stats_from_settled(rows: list[dict], today_codes: Optional[set[str]], date:
 def money_effect(date: str, prev: Optional[str] = None) -> dict:
     """赚钱效应:昨日涨停股在目标日的表现。先用定稿记录(任何历史日都算得出),拿不到才退回实时行情。"""
     prev = prev or S.prev_trade_date(date)
-    rows = S.settled_pool(date)
+    rows = S.mainboard_only(S.settled_pool(date))
     if rows:
-        stats = _stats_from_settled(rows, _codes(S.zt_pool(date)), date)
+        today_raw = S.zt_pool(date)
+        today_codes = None if today_raw is None else _codes(S.mainboard_only(today_raw))
+        stats = _stats_from_settled(rows, today_codes, date)
         if stats:
             return {**stats, "prev_date": prev}
 
@@ -91,11 +95,15 @@ def money_effect(date: str, prev: Optional[str] = None) -> dict:
         return {"available": False, "reason": why}
     if not prev:
         return {"available": False, "reason": "取不到前一交易日"}
-    prev_zt = S.zt_pool(prev)
-    if prev_zt is None:
+    prev_raw = S.zt_pool(prev)
+    if prev_raw is None:
         return {"available": False, "reason": f"{prev} 涨停池取数失败"}
+    prev_zt = S.mainboard_only(prev_raw)
     codes = sorted(_codes(prev_zt) or set())
-    today_codes = _codes(S.zt_pool(date))
+    if not codes:
+        return {"available": False, "reason": f"{prev} 没有主板涨停股"}
+    today_raw = S.zt_pool(date)
+    today_codes = None if today_raw is None else _codes(S.mainboard_only(today_raw))
     pct = S.batch_pct(codes, date)
     vals = list(pct.values())
     cov = coverage(vals, len(codes))
@@ -115,12 +123,12 @@ def money_effect(date: str, prev: Optional[str] = None) -> dict:
 def consec_premium(date: str, prev: Optional[str] = None) -> dict:
     """连板溢价:昨日 2 板以上个股在目标日的平均涨幅;只描述样本表现,不单独判断承接。定稿记录优先,实时行情兜底。"""
     prev = prev or S.prev_trade_date(date)
-    rows = S.settled_pool(date)
+    rows = S.mainboard_only(S.settled_pool(date))
     if rows:
         hi = [r for r in rows if (r.get("prev_boards") or 0) >= 2 and r.get("ret") is not None]
         if hi:
             vals = [r["ret"] for r in hi]
-            return {"available": True, "prev_date": prev, "source": "settled", **S.settled_cov(date, len(vals), lambda r: (r.get("prev_boards") or 0) >= 2),
+            return {"available": True, "prev_date": prev, "source": "settled", **S.settled_cov(date, len(vals), lambda r: (r.get("prev_boards") or 0) >= 2 and S.is_mainboard(r.get("code", ""))),
                     "avg": round(mean(vals), 2), "median": round(median(vals), 2),
                     "positive_rate": round(sum(1 for v in vals if v > 0) / len(vals), 3)}
 
@@ -129,9 +137,10 @@ def consec_premium(date: str, prev: Optional[str] = None) -> dict:
         return {"available": False, "reason": why}
     if not prev:
         return {"available": False, "reason": "取不到前一交易日"}
-    prev_zt = S.zt_pool(prev)
-    if prev_zt is None:
+    prev_raw = S.zt_pool(prev)
+    if prev_raw is None:
         return {"available": False, "reason": f"{prev} 涨停池取数失败"}
+    prev_zt = S.mainboard_only(prev_raw)
     codes = [s["code"] for s in _ladder(prev_zt) if s["boards"] >= 2]
     if not codes:
         return {"available": False, "reason": f"{prev} 无 2 板以上个股"}
@@ -150,11 +159,12 @@ def ladder_gap(date: str) -> dict:
     """连板梯队断层:高标和低位之间有没有空档。
 
     例:有 5 板和 2 板、却没有 3-4 板 → 高标「悬空」,一旦断板没有下一梯队承接。梯队连续说明资金在逐级接力。
-    ⚠️ 这是全市场板位结构,跨题材;同一题材内部有没有梯队要另查。
+    ⚠️ 这是主板块位结构,跨题材;同一题材内部有没有梯队要另查。
     """
-    zt = S.zt_pool(date)
-    if zt is None:
+    raw = S.zt_pool(date)
+    if raw is None:
         return {"available": False, "reason": f"{date} 涨停池取数失败"}
+    zt = S.mainboard_only(raw)
     ladder = _ladder(zt)
     multi = [s for s in ladder if s["boards"] >= 2]
     if not multi:
@@ -168,7 +178,7 @@ def ladder_gap(date: str) -> dict:
     return {
         "available": True, "highest": highest, "tiers": {str(b): counts[b] for b in sorted(counts, reverse=True)},
         "gaps": gaps, "continuous": not gaps,
-        "note": ("全市场板位结构连续（注：跨题材，不代表同一题材内部有梯队）" if not gaps
+        "note": ("主板块位结构连续（注：跨题材，不代表同一题材内部有梯队）" if not gaps
                  else f"板位缺档 {'、'.join(f'{g}板' for g in gaps)} → 最高标下方断层，是否有同题材承接需另查，板位缺档本身不能判定"),
     }
 
@@ -180,15 +190,17 @@ def day_summary(date: str) -> Optional[dict]:
     🔴 炸板池取不到就整天不要:VA 原来炸板池失败时按 0 家算,炸板率会被写成 0%(看着是情绪最好的一天)。
     """
     try:
-        zt = S.pool("zt", date)
-        if not zt:
+        raw_zt = S.pool("zt", date)
+        if not raw_zt:
             return None
-        n_zb = len(S.pool("zb", date))
+        # 只看主板:涨停家数 / 最高连板 / 炸板率都按主板池算
+        zt = S.mainboard_only(raw_zt)
+        n_zb = len(S.mainboard_only(S.pool("zb", date)))
     except Exception:  # noqa: BLE001
         return None
     n_zt = len(zt)
-    return {"limit_up": n_zt, "highest_consec": max(int(r.get("boards") or 1) for r in zt),
-            "broken_rate": n_zb / (n_zb + n_zt)}
+    return {"limit_up": n_zt, "highest_consec": max((int(r.get("boards") or 1) for r in zt), default=0),
+            "broken_rate": n_zb / (n_zb + n_zt) if (n_zb + n_zt) else 0.0}
 
 
 def _minmax(vals: list[float]) -> list[float]:
@@ -274,11 +286,11 @@ def daily_readings(date: str) -> dict:
             out[k] = None
         out["reasons"]["summary"] = "涨停池或炸板池没取到(或当天涨停池为空)"
 
-    rows = S.settled_pool(date)
+    rows = S.mainboard_only(S.settled_pool(date))
     vals = [r["ret"] for r in rows or [] if r.get("ret") is not None]
     if vals:
         out.update(money_effect=round(median(vals), 2), deep_loss=sum(1 for v in vals if v <= -5), sample=len(vals))
-        cov = S.settled_cov(date, len(vals))
+        cov = S.settled_cov(date, len(vals), lambda r: S.is_mainboard(r.get("code", "")))
         if cov["partial"]:
             out["reasons"]["settled_partial"] = f"昨日涨停股有 {cov['expected_sample'] - len(vals)} 只缺当天涨跌幅,样本 {len(vals)}/{cov['expected_sample']}"
     else:
@@ -312,13 +324,16 @@ def build_settled(date: Optional[str] = None) -> dict:
     """
     d = S.review_day(date)
     base = {"date": d, "prev_date": S.prev_trade_date(d), "settled": S.is_settled(d)}
-    rows = S.settled_pool(d)
-    if not rows:
+    raw = S.settled_pool(d)
+    if not raw:
         return {**base, "available": False, "reason": "东财昨日涨停池没取到(或当天为空)", "rows": []}
+    rows = S.mainboard_only(raw)
+    if not rows:
+        return {**base, "available": False, "reason": "昨日涨停股里没有主板票", "rows": []}
     out = [{"code": r["code"], "name": r.get("name") or "", "ret": r["ret"], "prev_boards": r.get("prev_boards") or 1,
             "seal_time": r.get("seal_time") or "", "sector": r.get("sector") or "", "limit_up": S.is_limit_up_row(r, d)}
            for r in rows]
-    return {**base, "available": True, **S.settled_cov(d, len(out)), "rows": out}
+    return {**base, "available": True, **S.settled_cov(d, len(out), lambda r: S.is_mainboard(r.get("code", ""))), "rows": out}
 
 
 def build_metrics(date: Optional[str] = None) -> dict:
@@ -358,7 +373,7 @@ def _cov_note(d: dict) -> str:
 def render_metrics(m: dict) -> str:
     """渲染成 Agent 复盘能直接读的文字块。不可用的部分如实说明原因。"""
     date, prev = m.get("date", ""), m.get("prev_date") or "—"
-    lines = [f"[派生情绪指标 {date}｜对照前一交易日 {prev}]"]
+    lines = [f"[派生情绪指标 {date}｜仅主板｜对照前一交易日 {prev}]"]
 
     me = m.get("money_effect", {})
     if me.get("available"):
@@ -407,7 +422,7 @@ def render_daily(d: dict) -> str:
            f"昨日涨停股今日中位 {f(r.get('money_effect'), 'pct')}、跌超 5% {f(r.get('deep_loss'), 'n')} 只；"
            f"1进2 {f(r.get('promotion_1to2'), 'rate')}")
     miss = "；".join((r.get("reasons") or {}).values())
-    return f"[每日情绪读数 {d.get('date', '')}] {seg}" + (f"（未取到：{miss}）" if miss else "")
+    return f"[每日情绪读数 {d.get('date', '')}｜仅主板] {seg}" + (f"（未取到：{miss}）" if miss else "")
 
 
 def render_settled(d: dict) -> str:
@@ -425,7 +440,7 @@ def render_settled(d: dict) -> str:
     rows = d.get("rows") or []
     first = [r for r in rows if r.get("prev_boards") == 1]
     consec = [r for r in rows if (r.get("prev_boards") or 0) >= 2]
-    return (f"[昨日涨停股当日表现 {day}｜{prev} 收盘涨停 {len(rows)} 只] {seg('首板', first)}；{seg('连板', consec)}"
+    return (f"[昨日涨停股当日表现 {day}｜仅主板｜{prev} 收盘涨停 {len(rows)} 只] {seg('首板', first)}；{seg('连板', consec)}"
             "（样本只含前一天收盘封住的票，冲板没封住的不在内；封板时间是最后封板时间）")
 
 

@@ -78,7 +78,7 @@ test("连板天梯:排在情绪四项之后;每层写晋级 x/y(和晋级率卡�
   const t = await renderToday(ALL);
   const at = (re: RegExp) => t.search(re);
   assert.ok(at(/赚钱效应/) < at(/连板天梯/) && at(/连板天梯/) < at(/昨日身份/), "情绪四项 → 连板天梯 → 盘面事实");
-  assert.match(t, /涨停 69 家 · 连板 12 只 · 最高 9 板 · 晋级对比 2026-10-08 · 客观公开榜单,非推荐 \/ 非预测/);
+  assert.match(t, /涨停 69 家 · 连板 12 只 · 最高 9 板 · 仅主板 · 晋级对比 2026-10-08 · 客观公开榜单,非推荐 \/ 非预测/);
   assert.match(t, /9板 1 只 8进9 1\/1 · 100% 新华传媒 09:25 拟收购财联社 · 重大资产重组/);
   // 和情绪四项的晋级率对得上:1进2 8/33、2进3 0/3,3 板以上合计 4/7(1/1 + 2/2 + 1/4)
   assert.match(t, /1进2 8\/33 · 24%/);
@@ -145,7 +145,7 @@ test("给 AI 的文字：读数照抄、缺口明说（还在取 / 没取到不�
     const { todaySummary } = await r.load("/src/verticals/finance/shortline/summary.ts");
     const all = todaySummary("2026-10-09", ALL);
     assert.match(all, /^复盘日 2026-10-09\(对比前一交易日 2026-10-08\);已收盘定稿。/);
-    assert.match(all, /赚钱效应\(昨日涨停股当天收盘对收盘\):中位 \+1\.95%/);
+    assert.match(all, /赚钱效应\(昨日主板涨停股当天收盘对收盘\):中位 \+1\.95%/);
     assert.match(all, /9板×1 .*3板缺/);
     assert.match(all, /昨日强势股反馈:首板\(33\)/, "首板排第一");
     assert.match(all, /固态电池\[延续\]/);

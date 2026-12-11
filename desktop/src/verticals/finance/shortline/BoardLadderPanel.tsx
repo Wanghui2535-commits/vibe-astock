@@ -11,6 +11,7 @@ import { DOWN_TEXT, finite, hhmm, pctColor, rate, safeArray, signed, yi } from "
 import type { BoardLadderResult, LadderFell, LadderLevel, LadderStock } from "./types";
 
 const CALIBER =
+  "只看主板(00/60 开头),创业板 / 科创板 / 北交所不在内。\n" +
   "板数 = 东财涨停池的连板数;断板后又涨停(反包)从 1 重新数,名字旁标「N天M板」。\n" +
   "「4进5 1/3」= 昨天 4 板的 3 只里,今天还在涨停池的有 1 只;和晋级率卡片是同一个算法。\n" +
   "没接上的按今天的去向写:跌停 / 炸板(盘中封过又打开)/ 没涨停;涨跌幅优先用收盘后东财「昨日涨停池」里的当日表现。\n" +
@@ -125,7 +126,7 @@ export function BoardLadderPanel({ r }: { r: BoardLadderResult }) {
         <Caliber text={CALIBER} />
         {lad.available && (
           <span className="text-xs text-muted-foreground">
-            涨停 {lad.total_limit_up ?? "—"} 家 · 连板 {lad.consec_count ?? "—"} 只 · 最高 {lad.highest ?? "—"} 板{r.prev_date && ` · 晋级对比 ${r.prev_date}`} · 客观公开榜单,非推荐 / 非预测
+            涨停 {lad.total_limit_up ?? "—"} 家 · 连板 {lad.consec_count ?? "—"} 只 · 最高 {lad.highest ?? "—"} 板 · 仅主板{r.prev_date && ` · 晋级对比 ${r.prev_date}`} · 客观公开榜单,非推荐 / 非预测
           </span>
         )}
       </div>
@@ -169,7 +170,7 @@ export function ladderSummary(r: BoardLadderResult): string {
     const fellText = fell.length ? `;${fellSummary(fell)}:${fell.slice(0, 5).map((f) => `${f.name}${f.outcome}${signed(f.ret)}`).join("、")}${fell.length > 5 ? " 等" : ""}` : "";
     return `${lv.boards}板 ${stocks.length} 只${promo ? `(${promo})` : ""}:${names}${fellText}`;
   });
-  const head = `连板天梯(东财连板数分层,晋级口径同晋级率;题材是源站编辑归因非公司确认):涨停 ${lad.total_limit_up ?? "—"} 家、连板 ${lad.consec_count ?? "—"} 只、最高 ${lad.highest ?? "—"} 板`;
+  const head = `连板天梯(东财连板数分层,晋级口径同晋级率;题材是源站编辑归因非公司确认;仅主板):涨停 ${lad.total_limit_up ?? "—"} 家、连板 ${lad.consec_count ?? "—"} 只、最高 ${lad.highest ?? "—"} 板`;
   const noReason = safeArray<string>(lad.reason_missing);
   const notes = [
     prevOk ? "" : `前一交易日涨停池没取到(${lad.prev_note || "原因不明"}),晋级和没接上的算不了`,

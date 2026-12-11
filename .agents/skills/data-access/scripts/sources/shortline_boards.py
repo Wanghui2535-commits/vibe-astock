@@ -52,7 +52,8 @@ def board_ladder(date: str, prev: Optional[str]) -> dict:
     p = S.pools(date)
     if p is None:
         return {"available": False, "reason": f"{date} 涨停池或炸板 / 跌停池没取到(或当天涨停池为空)"}
-    zt, zb, dt = p["zt"], p["zb"], p["dt"]
+    # 只看主板:创业板 / 科创板 / 北交所不进天梯
+    zt, zb, dt = S.mainboard_only(p["zt"]), S.mainboard_only(p["zb"]), S.mainboard_only(p["dt"])
     reasons, reason_note = T.limit_reasons(date)
     today = {r["code"]: r for r in zt}
 
@@ -64,13 +65,14 @@ def board_ladder(date: str, prev: Optional[str]) -> dict:
     for r in zt:   # 池子按首封时间升序取回:每一档里早封的在前
         level(int(r.get("boards") or 1))["stocks"].append(_stock(r, reasons.get(r["code"], "")))
 
-    prev_zt = S.zt_pool(prev) if prev else None
+    prev_raw = S.zt_pool(prev) if prev else None
+    prev_zt = None if prev_raw is None else S.mainboard_only(prev_raw)
     prev_note = ""
     if prev_zt is None:
         prev_note = f"前一交易日 {prev or '—'} 的涨停池没取到：没接上的票和晋级数没法算" if prev else "取不到前一交易日"
     else:
         # 没接上的票今天的涨跌幅:先用定稿记录(东财昨日涨停池,任何已收盘的日子都有),缺了再看炸板 / 跌停池里的行
-        settled = {r["code"]: r.get("ret") for r in (S.settled_pool(date) or [])}
+        settled = {r["code"]: r.get("ret") for r in (S.mainboard_only(S.settled_pool(date)) or [])}
         zb_by = {r["code"]: r for r in zb}
         dt_by = {r["code"]: r for r in dt}
         for r in prev_zt:
@@ -119,7 +121,7 @@ def render_board_ladder(r: dict) -> str:
     lad = r.get("ladder") or {}
     if not lad.get("available"):
         return f"[连板天梯 {r.get('date')}：不可用（{lad.get('reason', '未知')}）]"
-    head = (f"[连板天梯 {r['date']}｜涨停 {lad['total_limit_up']} 只，连板 {lad['consec_count']} 只，最高 {lad['highest']} 板"
+    head = (f"[连板天梯 {r['date']}｜仅主板｜涨停 {lad['total_limit_up']} 只，连板 {lad['consec_count']} 只，最高 {lad['highest']} 板"
             + (f"；题材串覆盖 {lad['reason_covered']}/{lad['total_limit_up']}" if lad["reason_available"] else "；涨停原因没取到")
             + "]")
     lines = [head]

@@ -52,7 +52,7 @@ export function MoneyEffectCard({ me }: { me: MoneyEffect }) {
     <Card
       icon={Flame} title="赚钱效应"
       hint="昨日涨停股今天的表现。中位数代表「多数人的体感」,均值会被少数大涨拉高"
-      caliber={"样本 = 昨日涨停池全部个股(含一字板、含各涨跌幅制度,连板与首板同权)。\n" +
+      caliber={"样本 = 昨日主板涨停池全部个股(含一字板,连板与首板同权;创业板 / 科创板 / 北交所不在内)。\n" +
         "涨跌幅 = 今日收盘价相对昨日收盘价,不是相对今日开盘。\n" +
         "⚠️ 一字板次日多半买不进,所以这个数是「昨天那批票的整体去向」,不等于「你能拿到的收益」。\n" +
         "翻红率 = 今天收涨的占比,**平盘不算翻红**;分母是这批票里今天算得出涨跌幅的。\n" +
@@ -80,7 +80,7 @@ export function PromotionCard({ pr }: { pr: Promotion }) {
     <Card
       icon={TrendingUp} title="晋级率"
       hint="昨日各档连板今天仍涨停的比例。1进2 反映接力变化,需结合封板质量、样本规模与亏钱效应判断情绪"
-      caliber={"分母 = 昨日收盘时处在该板位的全部个股;分子 = 其中今日收盘仍涨停的。\n" +
+      caliber={"分母 = 昨日收盘时处在该板位的主板个股;分子 = 其中今日收盘仍涨停的。\n" +
         "板位按**昨日收盘**的连板数算,断板后反包不计入原板位。\n" +
         "一字涨停算正常晋级(只看结果不看能否买到)。\n" +
         "三档是同一批票按昨日板位拆开算,所以三档的分子分母加起来就是「整体晋级率」那一行。\n" +
@@ -132,8 +132,8 @@ export function LadderCard({ lg }: { lg: LadderGap }) {
   return (
     <Card
       icon={Layers} title="梯队结构"
-      hint="全市场各板位有没有缺档。⚠️ 板位连续≠同题材内部有梯队(2板可能题材A、5板题材C),别据此推断断板后有人承接。"
-      caliber={"统计的是**当天收盘涨停**的个股按连板数分档,全市场口径、不分题材。\n" +
+      hint="主板各板位有没有缺档。⚠️ 板位连续≠同题材内部有梯队(2板可能题材A、5板题材C),别据此推断断板后有人承接。"
+      caliber={"统计的是**当天收盘涨停**的主板个股按连板数分档,主板口径、不分题材。\n" +
         "只统计 **2 板及以上**,首板不算梯队里的一档,所以缺档也只在 2 板到最高板之间找。\n" +
         "「缺档」= 某个板位一只都没有,而它上下都有票。"}
       available={lg.available} reason={lg.reason}
@@ -162,7 +162,7 @@ export function CycleCard({ cy }: { cy: EmotionCycle }) {
       caliber={"情绪分 = 涨停家数、最高连板、炸板率三项在窗口内归一化后的平均,只用涨停池算。\n" +
         "炸板率是「越高越冷」,所以取反后再平均 —— 三项都指向同一个方向,分越高越热。\n" +
         "「第 N 天」= 这一天距窗口最低点第几个交易日,不是自然日。\n" +
-        "🔴 这是**可解释的启发式,不是精确的周期划分**:全市场压成一个数,而不同题材\n" +
+        "🔴 这是**可解释的启发式,不是精确的周期划分**:主板压成一个数,而不同题材\n" +
         "完全可能同时处在启动、高潮和退潮。窗口内一路走低时,起点会落在最后一天\n" +
         "(= 仍在探底、记为第 1 天)。当参考,别当结论。"}
       available={cy.available} reason={cy.reason}
@@ -172,7 +172,7 @@ export function CycleCard({ cy }: { cy: EmotionCycle }) {
         <Stat label="当前情绪分" value={finite(cy.current_score) != null ? finite(cy.current_score)!.toFixed(2) : "—"} valueClass={trendColor(cy.trend)} />
       </div>
       <p className="mt-2 rounded-md bg-muted/40 px-2.5 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
-        ⚠️ 启发式,不是精确周期划分。全市场压成一个数,而不同题材可能同时处在启动 / 高潮 / 退潮。
+        ⚠️ 启发式,不是精确周期划分。主板压成一个数,而不同题材可能同时处在启动 / 高潮 / 退潮。
       </p>
       {series.length > 0 && (
         <div className="mt-3 border-t border-dashed border-border pt-2">

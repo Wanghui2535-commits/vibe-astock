@@ -35,7 +35,7 @@ export const EARLY_SEAL = "100000";
 export const LATE_SEAL = "143000";
 const MAIN_SECTOR_TOP = 2;
 export const SAMPLES_SOURCE = "东财昨日涨停池(每天一次 cn_shortline_settled)+ 入场日情绪读数(cn_shortline_daily),已收盘的日子读缓存";
-export const SAMPLE_CAVEAT = "样本 = 前一天收盘还封在涨停板上的票(事后名单)。包含一字板等未必买得进的票,没排除排队买不到的情况;冲板没封住的不在样本里。"
+export const SAMPLE_CAVEAT = "样本 = 前一天收盘还封在涨停板上的票(事后名单),只含主板(00/60 开头)。包含一字板等未必买得进的票,没排除排队买不到的情况;冲板没封住的不在样本里。"
   + "收益按前一天收盘到当天收盘、等权计算,没有成交模拟,不能推出真实收益或打法期望。这是市场现象统计,不是策略回测。";
 
 export interface SampleRow {

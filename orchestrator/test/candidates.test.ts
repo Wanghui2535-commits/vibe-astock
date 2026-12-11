@@ -37,6 +37,8 @@ test("查询串 → 区间:空值不设、非法数字和下限大于上限直�
 
 test("条件写法与显示值:单位、百分号不空格、成交额不到 1 亿写万元、负市盈率注明亏损", () => {
   assert.equal(rangeLabel("pe_ttm", { min: 0, max: 15 }), "市盈率(TTM) 0–15 倍");
+  assert.equal(rangeLabel("price", { min: null, max: 12 }), "收盘价 ≤ 12 元");
+  assert.equal(rangeLabel("price", { min: 9, max: 12 }), "收盘价 9–12 元");
   assert.equal(rangeLabel("amount", { min: 1, max: null }), "成交额 ≥ 1 亿元");
   assert.equal(rangeLabel("turnover", { min: 1, max: null }), "换手率 ≥ 1%");
   assert.equal(rangeLabel("pb", { min: null, max: 1.5 }), "市净率 ≤ 1.5 倍");
@@ -45,32 +47,34 @@ test("条件写法与显示值:单位、百分号不空格、成交额不到 1 �
   assert.equal(showMetric("amount", 1.234), "1.23 亿元");
   assert.equal(showMetric("amount", 1), "1.00 亿元");
   assert.equal(showMetric("pe_ttm", -12.3), "-12.30 倍(亏损)");
+  assert.equal(showMetric("price", 9.5), "9.50 元");
   assert.equal(showMetric("pe_ttm", 12.3), "12.30 倍");
   assert.equal(showMetric("pb", -1), "-1.00 倍");
   assert.equal(showMetric("turnover", 2.5), "2.50%");
 });
 
-test("逐条核对:腾讯的 0 只在市盈率 / 市净率 / 总市值上算缺数据;边界值算满足;万元换成亿元不出浮点尾巴", () => {
-  const r = parseRanges({ pe_ttm_min: "0", pe_ttm_max: "15", pb_max: "1.5", market_cap_min: "100", amount_max: "7", turnover_min: "0" });
-  const zero = checkRow(q({ pe_ttm: 0, pb: 0, market_cap: 0, turnover_amount: 0, turnover_rate: 0 }), r, ALL);
+test("逐条核对:腾讯的 0 只在收盘价 / 市盈率 / 市净率 / 总市值上算缺数据;边界值算满足;万元换成亿元不出浮点尾巴", () => {
+  const r = parseRanges({ price_max: "12", pe_ttm_min: "0", pe_ttm_max: "15", pb_max: "1.5", market_cap_min: "100", amount_max: "7", turnover_min: "0" });
+  const zero = checkRow(q({ price: 0, pe_ttm: 0, pb: 0, market_cap: 0, turnover_amount: 0, turnover_rate: 0 }), r, ALL);
   assert.deepEqual(zero.map((c) => [c.id, c.state, c.value, c.shown]), [
+    ["price", "missing", null, "来源没给"],
     ["pe_ttm", "missing", null, "来源没给"], ["pb", "missing", null, "来源没给"], ["market_cap", "missing", null, "来源没给"],
     ["amount", "met", 0, "0 万元"], ["turnover", "met", 0, "0.00%"],
   ]);
   // 70000 万元 = 7 亿,正好在上限上;乘 1e-4 会得到 7.000000000000001 被判不满足
-  const edge = checkRow(q({ pe_ttm: 15, pb: 1.5, market_cap: 100, turnover_amount: 70000, turnover_rate: 0.01 }), r, ALL);
-  assert.deepEqual(edge.map((c) => c.state), ["met", "met", "met", "met", "met"]);
+  const edge = checkRow(q({ price: 12, pe_ttm: 15, pb: 1.5, market_cap: 100, turnover_amount: 70000, turnover_rate: 0.01 }), r, ALL);
+  assert.deepEqual(edge.map((c) => c.state), ["met", "met", "met", "met", "met", "met"]);
   assert.equal(edge.find((c) => c.id === "amount")!.value, 7);
-  const out = checkRow(q({ pe_ttm: -8, pb: 1.51, market_cap: 99.99, turnover_amount: 70001, turnover_rate: null }), r, ALL);
-  assert.deepEqual(out.map((c) => [c.id, c.state]), [["pe_ttm", "unmet"], ["pb", "unmet"], ["market_cap", "unmet"], ["amount", "unmet"], ["turnover", "missing"]]);
-  assert.equal(out[0]!.shown, "-8.00 倍(亏损)");
-  assert.equal(out[0]!.value, -8);
+  const out = checkRow(q({ price: 12.01, pe_ttm: -8, pb: 1.51, market_cap: 99.99, turnover_amount: 70001, turnover_rate: null }), r, ALL);
+  assert.deepEqual(out.map((c) => [c.id, c.state]), [["price", "unmet"], ["pe_ttm", "unmet"], ["pb", "unmet"], ["market_cap", "unmet"], ["amount", "unmet"], ["turnover", "missing"]]);
+  assert.equal(out.find((c) => c.id === "pe_ttm")!.shown, "-8.00 倍(亏损)");
+  assert.equal(out.find((c) => c.id === "pe_ttm")!.value, -8);
   // 没设的指标不出现
   assert.deepEqual(checkRow(q({ pe_ttm: 10 }), parseRanges({ pe_ttm_max: "20" }), ALL).map((c) => c.id), ["pe_ttm"]);
   // 整只没取到:每条都是缺数据,写「没取到」而不是「来源没给」
   const none = checkRow(undefined, r, { excludeSt: true, excludeHalted: true, haltKnown: true });
   assert.ok(none.every((c) => c.state === "missing" && c.value === null));
-  assert.deepEqual(none.map((c) => c.shown), ["没取到", "没取到", "没取到", "没取到", "没取到", "没取到简称", "没取到"]);
+  assert.deepEqual(none.map((c) => c.shown), ["没取到", "没取到", "没取到", "没取到", "没取到", "没取到", "没取到简称", "没取到"]);
   // 万元换亿元用除法,值不带浮点尾巴
   assert.equal(checkRow(q({ turnover_amount: 12345 }), parseRanges({ amount_min: "0" }), ALL)[0]!.value, 1.2345);
 });
@@ -219,7 +223,7 @@ function members120(): { members: [string, string][]; quotes: Record<string, Rec
     const code = (i < 60 ? 600000 + i : 1 + i).toString().padStart(6, "0");
     const name = i === 7 ? "*ST样本" : `样本${i}`;
     members.push([code, name]);
-    quotes[code] = { security_name: name, pe_ttm: i === 0 ? -5 : i === 1 ? 0 : 5 + (i % 20), pb: 1, market_cap: 200, turnover_amount: 50000, turnover_rate: 1 };
+    quotes[code] = { security_name: name, price: 5 + (i % 20), pe_ttm: i === 0 ? -5 : i === 1 ? 0 : 5 + (i % 20), pb: 1, market_cap: 200, turnover_amount: 50000, turnover_rate: 1 };
   }
   return { members, quotes };
 }
@@ -263,6 +267,27 @@ test("候选池:指数成分全表 → 每 50 只一批取行情 → 按代码�
     assert.equal(r.counts.missing, 1);
     assert.equal(r.generated_at, "2026-10-08T08:00:00.000Z");
     // 合规:结果里没有任何一行会被产出红线拦下
+    const text = JSON.stringify(r, null, 1);
+    assert.equal(complianceGate(text).ok, true, JSON.stringify(complianceGate(text).hits.slice(0, 3)));
+    assert.doesNotMatch(text, /推荐|买入|卖出|评级|目标价|排名|得分|score|rank/i);
+  } finally { fs.rmSync(ctx.repoRoot, { recursive: true, force: true }); }
+});
+
+test("候选池:收盘价条件只按 price 字段核对,0 算缺数据、12 元边界算满足", async () => {
+  const ctx = fakeCtx();
+  try {
+    const { members, quotes } = members120();
+    quotes["600001"].price = 0;
+    ctx.setCfg({ members, quotes });
+    const r = await run(ctx, { universe: "hs300", price_max: "12" });
+    assert.deepEqual(r.conditions.map((c) => [c.id, c.label]), [["price", "收盘价 ≤ 12 元"]]);
+    const by = new Map(r.rows.map((x) => [x.symbol, x]));
+    assert.equal(by.get("600000")!.verdict, "met");              // i=0,收盘价 5 元
+    assert.equal(by.get("600001")!.verdict, "missing");          // 收盘价 0 = 来源没给
+    assert.equal(by.get("600001")!.checks[0]!.shown, "来源没给");
+    assert.equal(by.get("600007")!.verdict, "met");              // i=7,收盘价 12 元,边界算满足(ST 样本,没排除 ST)
+    assert.equal(by.get("600008")!.verdict, "unmet");            // i=8,收盘价 13 元
+    assert.equal(by.get("600019")!.verdict, "unmet");            // i=19,收盘价 24 元
     const text = JSON.stringify(r, null, 1);
     assert.equal(complianceGate(text).ok, true, JSON.stringify(complianceGate(text).hits.slice(0, 3)));
     assert.doesNotMatch(text, /推荐|买入|卖出|评级|目标价|排名|得分|score|rank/i);

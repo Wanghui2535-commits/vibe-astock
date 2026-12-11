@@ -29,15 +29,15 @@ export function todaySummary(day: string | null, p: {
   if (m1) out.push(m1);
   else if (e) {
     const me = e.money_effect;
-    out.push(off("赚钱效应", me) ?? `赚钱效应(昨日涨停股当天收盘对收盘):中位 ${signed(me?.median)},均值 ${signed(me?.avg)},翻红率 ${rate(me?.positive_rate)},再度涨停 ${rate(me?.limit_up_again_rate)},样本 ${me?.sample ?? "—"} 只${me?.partial ? "(行情没取全)" : ""}`);
+    out.push(off("赚钱效应", me) ?? `赚钱效应(昨日主板涨停股当天收盘对收盘):中位 ${signed(me?.median)},均值 ${signed(me?.avg)},翻红率 ${rate(me?.positive_rate)},再度涨停 ${rate(me?.limit_up_again_rate)},样本 ${me?.sample ?? "—"} 只${me?.partial ? "(行情没取全)" : ""}`);
     const pr = e.promotion;
     const tiers = Object.entries(safeRecord<PromotionTier>(pr?.tiers)).filter(([, t]) => (finite(t?.base) ?? 0) > 0).map(([k, t]) => `${k} ${t.promoted}/${t.base}(${rate(t.rate)})`);
-    out.push(off("晋级率", pr) ?? `晋级率:整体 ${pr?.overall ? `${pr.overall.promoted}/${pr.overall.base}(${rate(pr.overall.rate)})` : "—"};${tiers.join(",") || "没有可算的连板档"};涨停 ${pr?.limit_up_count ?? "—"} 家(前一交易日 ${pr?.prev_limit_up_count ?? "—"} 家)`);
+    out.push(off("晋级率", pr) ?? `晋级率(仅主板):整体 ${pr?.overall ? `${pr.overall.promoted}/${pr.overall.base}(${rate(pr.overall.rate)})` : "—"};${tiers.join(",") || "没有可算的连板档"};涨停 ${pr?.limit_up_count ?? "—"} 家(前一交易日 ${pr?.prev_limit_up_count ?? "—"} 家)`);
     const cp = e.consec_premium;
     out.push(off("连板溢价", cp) ?? `连板溢价(昨日 2 板以上):中位 ${signed(cp?.median)},均值 ${signed(cp?.avg)},翻红率 ${rate(cp?.positive_rate)},样本 ${cp?.sample ?? "—"} 只`);
     const lg = e.ladder_gap;
     const rows = lg ? ladderRows(lg) : [];
-    out.push(off("梯队", lg) ?? `梯队(当天收盘涨停,2 板以上,全市场不分题材):${rows.map((r) => (r.count == null ? `${r.board}板缺` : `${r.board}板×${r.count}`)).join(" ") || "没有 2 板以上"}`);
+    out.push(off("梯队", lg) ?? `梯队(当天收盘涨停,2 板以上,仅主板不分题材):${rows.map((r) => (r.count == null ? `${r.board}板缺` : `${r.board}板×${r.count}`)).join(" ") || "没有 2 板以上"}`);
   }
 
   const ml = missing("连板天梯", p.ladder);
@@ -80,7 +80,7 @@ export function todaySummary(day: string | null, p: {
   if (m4) out.push(m4);
   else if (p.cycle.state === "done" && p.cycle.result) {
     const cy = p.cycle.result.cycle;
-    out.push(off("情绪周期", cy) ?? `情绪周期(启发式,不是精确划分):近 ${cy?.window ?? "—"} 日低点 ${cy?.trough_date ?? "—"},这一天是第 ${cy?.day_n ?? "—"} 天,情绪分 ${finite(cy?.current_score)?.toFixed(2) ?? "—"},走向 ${cy?.trend ?? "—"},区间分位 ${rate(cy?.pctile)}`);
+    out.push(off("情绪周期", cy) ?? `情绪周期(仅主板,启发式,不是精确划分):近 ${cy?.window ?? "—"} 日低点 ${cy?.trough_date ?? "—"},这一天是第 ${cy?.day_n ?? "—"} 天,情绪分 ${finite(cy?.current_score)?.toFixed(2) ?? "—"},走向 ${cy?.trend ?? "—"},区间分位 ${rate(cy?.pctile)}`);
   }
 
   const m5 = missing("首板名单", p.firstboard);
@@ -88,7 +88,7 @@ export function todaySummary(day: string | null, p: {
   else if (p.firstboard.state === "done" && p.firstboard.result) {
     const fb = p.firstboard.result;
     const first = safeArray<FirstBoardStock>(fb.stocks).slice(0, 12).map((s) => `${s.name}${s.rebound ? "(反包)" : ""} ${hhmm(s.first_seal)} ${s.reason || s.sector}`);
-    out.push(fb.available ? `首板 ${fb.first_count ?? "—"} 家(反包 ${fb.rebound_count ?? 0}),按首封时间前 12 只:${first.join(";") || "无"}` : `首板名单:没取到(${fb.reason ?? "原因不明"})`);
+    out.push(fb.available ? `首板 ${fb.first_count ?? "—"} 家（仅主板）(反包 ${fb.rebound_count ?? 0}),按首封时间前 12 只:${first.join(";") || "无"}` : `首板名单:没取到(${fb.reason ?? "原因不明"})`);
   }
   return out.join("\n");
 }

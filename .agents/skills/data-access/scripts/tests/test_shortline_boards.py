@@ -74,14 +74,19 @@ class TestBoardLadder:
         d = M.shortline_board_ladder_map(r, _mctx("cn_shortline_board_ladder"))
         assert d["status"] == "partial" and [m["field"] for m in d["missing"]] == ["ladder_fell_ret"], "炸板了但涨跌幅没取到,也是缺数"
 
-    def test_bse_without_reason_is_not_a_gap(self, monkeypatch):
-        """同花顺涨停揭秘不收北交所:北交所没原因是常态,不算缺,写明不收录。"""
-        today = {"zt": [_zt("600001", 2), _zt("920001", 1)], "zb": [], "dt": []}
-        r = _ladder(monkeypatch, today, [_zt("600001")], reasons={"600001": "机器人"})
-        assert r["ladder"]["reason_missing"] == []
+    def test_non_mainboard_never_enters_the_ladder(self, monkeypatch):
+        """只看主板:创业板 / 科创板 / 北交所的涨停股不进天梯,也不算缺原因;昨天的非主板也不进晋级分母。"""
+        today = {"zt": [_zt("600001", 2), _zt("300750", 1), _zt("688981", 1), _zt("920001", 1)], "zb": [], "dt": []}
+        prev_zt = [_zt("600001"), _zt("300750"), _zt("920001")]
+        r = _ladder(monkeypatch, today, prev_zt, reasons={"600001": "机器人"}, settled_rows=[])
+        lad = r["ladder"]
+        assert lad["total_limit_up"] == 1 and lad["consec_count"] == 1
+        assert [s["code"] for lv in lad["levels"] for s in lv["stocks"]] == ["600001"]
+        assert [f["code"] for lv in lad["levels"] for f in lv["fell"]] == []
+        assert lad["reason_missing"] == []
         d = M.shortline_board_ladder_map(r, _mctx("cn_shortline_board_ladder"))
         assert d.get("status") is None and not d["missing"]
-        assert "同花顺不收录北交所" in next(e["value"] for e in d["evidence"] if e["field"] == "ladder_stock" and e["record_key"] == "920001")
+        assert not [e for e in d["evidence"] if e.get("record_key") in ("300750", "688981", "920001")]
 
     def test_all_outcomes_known_is_complete(self, monkeypatch):
         today = {"zt": [_zt("600001", 2)], "zb": [_row("600002", 3.5)], "dt": []}

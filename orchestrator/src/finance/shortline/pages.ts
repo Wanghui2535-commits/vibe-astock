@@ -21,7 +21,7 @@ export const SHORTLINE_PAGE_QUERIES: Record<string, PageQueryDef> = {
     blocks: [
       {
         id: "emotion", title: "情绪四项",
-        note: "赚钱效应 / 晋级率 / 连板溢价 / 梯队断层;按这一天和前一个交易日的东财涨停池逐只算",
+        note: "赚钱效应 / 晋级率 / 连板溢价 / 梯队断层;仅主板,按这一天和前一个交易日的东财涨停池逐只算",
         endpoint: "cn_shortline_emotion",
         injectContext: true, injectAs: { date: "date" },
         userArgs: DATE_ONLY,
@@ -40,21 +40,21 @@ export const SHORTLINE_PAGE_QUERIES: Record<string, PageQueryDef> = {
     intent: "钱在哪些题材:按涨停原因归组的题材树,和当天的首板名单",
     blocks: [
       { id: "themes", title: "题材事件树", note: "涨停原因来自同花顺涨停揭秘或问财:源站编辑归因,不是公司确认", endpoint: "cn_shortline_themes", userArgs: DATE_ONLY },
-      { id: "firstboard", title: "首板名单", note: "连板数 = 1 的涨停股,按首封时间排;反包单独标出", endpoint: "cn_shortline_firstboard", userArgs: DATE_ONLY },
+      { id: "firstboard", title: "首板名单", note: "仅主板:连板数 = 1 的涨停股,按首封时间排;反包单独标出", endpoint: "cn_shortline_firstboard", userArgs: DATE_ONLY },
     ],
   },
   shortline_cycle: {
     title: "情绪复盘 · 情绪周期",
     intent: "这一轮情绪从哪天起来、走到第几天(启发式,不是精确的周期划分)",
     blocks: [
-      { id: "cycle", title: "情绪周期", note: "近 10 个交易日的涨停数 / 最高连板 / 炸板率合成的相对分", endpoint: "cn_shortline_cycle", userArgs: DATE_ONLY },
+      { id: "cycle", title: "情绪周期", note: "仅主板:近 10 个交易日的涨停数 / 最高连板 / 炸板率合成的相对分", endpoint: "cn_shortline_cycle", userArgs: DATE_ONLY },
     ],
   },
   shortline_ladder: {
     title: "情绪复盘 · 连板天梯",
     intent: "这一天每个连板高度有谁、昨天同一高度的有几只接上了、没接上的今天怎么样",
     blocks: [
-      { id: "ladder", title: "连板天梯", note: "按东财连板数分层;晋级 = 昨天 N 板的今天还在涨停池,没接上的写明跌停 / 炸板 / 没涨停", endpoint: "cn_shortline_board_ladder", userArgs: DATE_ONLY },
+      { id: "ladder", title: "连板天梯", note: "仅主板:按东财连板数分层;晋级 = 昨天 N 板的今天还在涨停池,没接上的写明跌停 / 炸板 / 没涨停", endpoint: "cn_shortline_board_ladder", userArgs: DATE_ONLY },
     ],
   },
   shortline_rotation: {

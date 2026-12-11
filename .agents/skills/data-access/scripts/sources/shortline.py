@@ -154,6 +154,17 @@ def board_of(code: Any, name: Any = "") -> str:
     return "主板ST" if st else "10cm"
 
 
+def is_mainboard(code: Any) -> bool:
+    """只看主板(上交所 60 / 深交所 00 开头):创业板 30/301、科创板 688/689、北交所 43/83/87/88/92 都不在内。
+    注意不能用 board_of() 判断:它对主板返回的是 "10cm"/"主板ST",从不返回 "主板"。"""
+    return str(code).zfill(6).startswith(("00", "60"))
+
+
+def mainboard_only(rows: Optional[list[dict]]) -> list[dict]:
+    """池子行只留主板。取数失败(None)也当成空池返回,调用方要区分「没取到」时先看原值再过滤。"""
+    return [] if rows is None else [r for r in rows if is_mainboard(r.get("code", ""))]
+
+
 _LIMIT_PCT = {"北交所": 30.0, "20cm": 20.0, "20cm(ST)": 20.0, "10cm": 10.0}
 
 

@@ -354,3 +354,11 @@ class TestFirstBoard:
     def test_pool_missing_fails(self, monkeypatch):
         d = M.shortline_firstboard_map(_fb(monkeypatch, None, {}), _mctx("cn_shortline_firstboard"))
         assert d["status"] == "failed" and "涨停池没取到" in d["reason"]
+
+    def test_non_mainboard_never_enters_the_first_board_list(self, monkeypatch):
+        """只看主板:创业板 / 科创板 / 北交所的首板不进名单,总数也只数主板。"""
+        pool = [_zt("600001", 1, first="092500"), _zt("300750", 1, first="092600"), _zt("688981", 1, first="092700"),
+                _zt("920001", 1, first="092800"), _zt("600002", 2, first="093000")]
+        r = _fb(monkeypatch, pool, {"600001": "机器人"})
+        assert [s["code"] for s in r["stocks"]] == ["600001"]
+        assert (r["total_limit_up"], r["first_count"]) == (2, 1)
